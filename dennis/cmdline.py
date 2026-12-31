@@ -22,6 +22,24 @@ USAGE = "%prog [options] [command] [command-options]"
 VERSION = "dennis " + __version__
 
 
+def _format_summary_filename(fn):
+    """Format a .po/.pot path for the lint summary.
+
+    Standard ``<locale>/LC_MESSAGES/<filename>`` layouts keep the
+    compact ``<locale> (<filename>)`` label.  For other directory
+    layouts, fall back to the last two path components (prefixed with
+    ``...`` when there are more) so files like ``resources/tr.po`` and
+    ``resources/ko.po`` remain distinguishable.
+    """
+    parts = [part for part in os.path.normpath(fn).split(os.sep) if part]
+    if len(parts) >= 3 and parts[-2] == "LC_MESSAGES":
+        return f"{parts[-3]} ({parts[-1]})"
+    tail = parts[-2:]
+    if len(parts) > 2:
+        return os.path.join("...", *tail)
+    return os.path.join(*tail) if tail else fn
+
+
 def utf8_args(fun):
     @wraps(fun)
     def _utf8_args(*args):
@@ -294,13 +312,13 @@ def lint(ctx, quiet, varformat, rules, excluderules, reporter, errorsonly, stric
         click.echo("")
 
         file_counts = [
-            (counts[0], counts[1], fn.split(os.sep)[-3], fn.split(os.sep)[-1])
+            (counts[0], counts[1], _format_summary_filename(fn))
             for (fn, counts) in files_to_errors.items()
         ]
 
         file_counts = list(reversed(sorted(file_counts)))
         printed_header = False
-        for error_count, warning_count, locale, fn in file_counts:
+        for error_count, warning_count, label in file_counts:
             if not error_count and not warning_count:
                 continue
 
@@ -312,9 +330,9 @@ def lint(ctx, quiet, varformat, rules, excluderules, reporter, errorsonly, stric
                 printed_header = True
 
             if errorsonly:
-                click.echo(f" {error_count:5}  {locale} ({fn})")
+                click.echo(f" {error_count:5}  {label}")
             else:
-                click.echo(f"   {warning_count:5}   {error_count:5}  {locale} ({fn})")
+                click.echo(f"   {warning_count:5}   {error_count:5}  {label}")
 
     # Return 0 if everything was fine or 1 if there were errors (or warnings if strict).
     if strict:
