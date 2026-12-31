@@ -189,6 +189,52 @@ class TestLint:
         assert len(output_lines) == 16
         assert "E201: invalid variables: %(bar)s" in result.output
 
+    def test_summary_standard_lc_messages_layout(self, runner, tmpdir):
+        po_file = build_po_string(
+            "#: foo/foo.py:5\n" 'msgid "Foo %(foo)s bar baz"\n' 'msgstr "Foo %(bar)s"\n'
+        )
+        fn = tmpdir.join("locale", "tr", "LC_MESSAGES", "messages.po")
+        fn.write(po_file, ensure=True)
+        fn2 = tmpdir.join("locale", "de", "LC_MESSAGES", "messages.po")
+        fn2.write(po_file, ensure=True)
+
+        result = runner.invoke(cli, ("lint", str(tmpdir)))
+        assert result.exit_code == 1
+        assert "tr (messages.po)" in result.output
+
+    def test_summary_non_lc_messages_layout(self, runner, tmpdir):
+        po_file = build_po_string(
+            "#: foo/foo.py:5\n" 'msgid "Foo %(foo)s bar baz"\n' 'msgstr "Foo %(bar)s"\n'
+        )
+        fn_tr = tmpdir.join("resources", "tr.po")
+        fn_ko = tmpdir.join("resources", "ko.po")
+        fn_tr.write(po_file, ensure=True)
+        fn_ko.write(po_file, ensure=True)
+        fn_nested = tmpdir.join("locale", "fr", "messages.po")
+        fn_nested.write(po_file, ensure=True)
+
+        result = runner.invoke(cli, ("lint", str(tmpdir)))
+        assert result.exit_code == 1
+        assert "Warnings  Errors  Filename" in result.output
+        assert "resources (tr.po)" not in result.output
+        assert "resources (ko.po)" not in result.output
+        assert "resources/tr.po" in result.output
+        assert "resources/ko.po" in result.output
+        assert "fr/messages.po" in result.output
+
+    def test_summary_errorsonly_non_lc_messages_layout(self, runner, tmpdir):
+        po_file = build_po_string(
+            "#: foo/foo.py:5\n" 'msgid "Foo %(foo)s bar baz"\n' 'msgstr "Foo %(bar)s"\n'
+        )
+        for name in ("tr.po", "ko.po"):
+            tmpdir.join("resources", name).write(po_file, ensure=True)
+
+        result = runner.invoke(cli, ("lint", "--errorsonly", str(tmpdir)))
+        assert result.exit_code == 1
+        assert "Errors  Filename" in result.output
+        assert "resources/tr.po" in result.output
+        assert "resources/ko.po" in result.output
+
     def test_no_files_to_work_on(self, runner):
         result = runner.invoke(cli, ("lint", "foo"))
         assert result.exit_code == 2
